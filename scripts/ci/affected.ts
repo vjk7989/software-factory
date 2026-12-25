@@ -13,8 +13,10 @@ export interface Jobs { core: boolean; tests: string[]; rust: boolean; deps: boo
 // so it runs on Linux and fails loudly there if it needs the sandbox.
 export const MAC_ONLY = [
   'test/claude-worker.test.ts',
+  'test/engine-steps.test.ts',
   'test/engine.test.ts',
-  'test/hostile.test.ts',
+  'test/hostile-check.test.ts',
+  'test/hostile-worker.test.ts',
   'test/main.test.ts',
   'test/process.test.ts',
   'test/sandbox.test.ts',
