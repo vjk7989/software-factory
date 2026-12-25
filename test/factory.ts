@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import type { Engine, FactoryConfig, Run, RunEvent, RunState, Store, Worker } from '../src/contract.ts';
+import { createConnections } from '../src/connections/connections.ts';
 import { createEngine } from '../src/engine/engine.ts';
 import { openStore } from '../src/store/store.ts';
 import { cleanup, initRepo, makeConfig, makeWorker, tempDir } from './helpers.ts';
@@ -57,4 +58,10 @@ export function makeFactory(t: TestContext, options: {
     },
     log: (id, name) => (name ? results(id).filter((r) => r.name === name) : results(id)).map((r) => r.log).join('\n'),
   };
+}
+
+/** Connections that find no tool and no key, for tests of other things. */
+export function noConnections(t: TestContext) {
+  const dataDir = tempDir(t);
+  return createConnections({ dataDir, home: dataDir, path: '', keychain: join(dataDir, 'none.keychain-db'), programs: { open: '/usr/bin/false', npm: '/usr/bin/false' } });
 }

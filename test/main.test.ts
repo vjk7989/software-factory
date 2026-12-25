@@ -9,9 +9,10 @@ import type { Run, StoredEvent } from '../src/contract.ts';
 import { cleanup, descendants, eventually, freePort, git, initRepo, js, makeConfig, marker, node, processes, put, sh, tempDir, withMarker } from './helpers.ts';
 
 /** Starts src/main.ts as the desktop app does: PORT=0, and the address and token come from its one line on stdout. */
-function main(t: TestContext, root: string, config: unknown, extra: NodeJS.ProcessEnv = {}) {
+function main(t: TestContext, root: string, config: unknown, extra: NodeJS.ProcessEnv = {}, selected = '{"tool":"demo","auth":"none","provider":null,"model":null}') {
   const file = join(root, 'config.json');
   if (config !== undefined) writeFileSync(file, typeof config === 'string' ? config : JSON.stringify(config));
+  put(root, { 'data/connections.json': selected });
   const child = spawn(node, [join(import.meta.dirname, '../src/main.ts')], { cwd: root, env: { ...process.env, PORT: '0', FACTORY_CONFIG: file, FACTORY_DATA: join(root, 'data'), ...extra }, stdio: 'pipe' });
   child.stdin.on('error', () => {});
   const out = { stdout: '', stderr: '' };
@@ -175,4 +176,12 @@ test('without FACTORY_PARENT=1 a closed stdin changes nothing', async (t) => {
   const { run } = await m.judged(await m.create());
   assert.equal(run.state, 'AWAITING_APPROVAL', run.reason ?? '');
   assert.equal((await m.call('/api/state')).status, 200);
+});
+
+test('nothing selected: the run says where to choose', async (t) => {
+  const root = tempDir(t);
+  const m = main(t, root, makeConfig(initRepo(join(root, 'repo'))), {}, '');
+  const { run } = await m.judged(await m.create());
+  assert.equal(run.state, 'NEEDS_ATTENTION');
+  assert.match(`${run.feedback} ${run.reason}`, /Connections screen/);
 });

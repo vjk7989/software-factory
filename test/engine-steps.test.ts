@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { makeFactory } from './factory.ts';
-import { git, goodReview, human, initRepo, js, makeWorker, put, sh, tempDir, types } from './helpers.ts';
+import { git, goodReview, human, initRepo, js, makeWorker, pinned, put, sh, tempDir, types } from './helpers.ts';
 
 describe('checks and review', () => {
   test('checks run in order, all of them, without a shell, and the failing log goes to the next build', async (t) => {
@@ -56,9 +56,24 @@ describe('checks and review', () => {
     ['one over the limit', { exitCode: 0, output: goodReview.padEnd(1_000_001) }, 'NEEDS_ATTENTION'],
   ];
   for (const [name, answer, state] of reviews) test(`review output: ${name}`, async (t) => {
-    const f = makeFactory(t, { worker: { ...makeWorker(), review: async () => answer } });
+    const f = makeFactory(t, { worker: pinned({ build: async ({ worktreePath }) => { put(worktreePath, { 'x.txt': 'x' }); return { exitCode: 0, log: '' }; }, review: async () => answer }) });
     assert.equal((await f.go()).state, state);
   });
+});
+
+for (const exitCode of [1, null]) test(`a review that ended with ${exitCode} fails the stage with the end of its output, not as a review`, async (t) => {
+  let builds = 0;
+  const f = makeFactory(t, { config: { maxAttempts: 3 }, worker: pinned({
+    build: async ({ worktreePath }) => { builds++; put(worktreePath, { 'x.txt': 'x' }); return { exitCode: 0, log: '' }; },
+    review: async () => ({ exitCode, output: `THE START ${'x'.repeat(50_000)}\n${goodReview}\nTHE REASON` }),
+  }) });
+  const run = await f.go();
+  assert.equal(run.state, 'NEEDS_ATTENTION');
+  assert.match(run.reason ?? '', /THE REASON/);
+  assert.doesNotMatch(run.reason ?? '', /THE START|not valid/);
+  assert.ok(run.reason!.length < 10_000);
+  assert.equal(builds, 1, 'building again would not help');
+  assert.ok(!f.store.events(run.id).some((e) => e.event.type === 'review_done'));
 });
 
 describe('large and hidden changes', () => {

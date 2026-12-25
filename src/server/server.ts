@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import { readFile, realpath } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
+import { ConnectionsError, type ConnectionsService } from '../connections/connections.ts';
 import type { Actor, Engine, FactoryConfig, HumanAction, Store } from '../contract.ts';
 
 const BODY_LIMIT = 64 * 1024;
@@ -25,10 +26,11 @@ class HttpError extends Error {
   }
 }
 
-export function createServer({ engine, store, config, webDir, token }: {
+export function createServer({ engine, store, config, connections, webDir, token }: {
   engine: Engine;
   store: Store;
   config: FactoryConfig;
+  connections: ConnectionsService;
   webDir: string;
   token: string;
 }): http.Server {
@@ -73,6 +75,22 @@ export function createServer({ engine, store, config, webDir, token }: {
     if (req.method === 'POST') {
       const type = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase();
       if (type !== 'application/json') throw new HttpError(415, 'Content-Type must be application/json');
+      if (path === '/api/connections/select') {
+        return send(res, 200, await connections.select(await readJson(req)));
+      }
+      if (path === '/api/connections/keys') {
+        const { provider, key } = strings(await readJson(req), ['provider', 'key']);
+        return send(res, 200, await connections.saveKey(provider, key));
+      }
+      if (path === '/api/connections/keys/delete') {
+        return send(res, 200, await connections.deleteKey(strings(await readJson(req), ['provider']).provider));
+      }
+      if (path === '/api/connections/install') {
+        return send(res, 202, await connections.install(strings(await readJson(req), ['tool']).tool));
+      }
+      if (path === '/api/connections/sign-in') {
+        return send(res, 202, await connections.signIn(strings(await readJson(req), ['tool']).tool));
+      }
       if (path === '/api/runs') {
         const input = newRun(await readJson(req));
         return send(res, 201, { run: engine.createRun(input) });
@@ -89,6 +107,7 @@ export function createServer({ engine, store, config, webDir, token }: {
 
     if (path === '/api/state') return send(res, 200, { config, runs: store.listRuns() });
     if (path === '/api/events') return events(req, res);
+    if (path === '/api/connections') return send(res, 200, await connections.list());
     if (id !== undefined && sub === undefined) {
       return send(res, 200, { run: requireRun(id), events: store.events(id) });
     }
@@ -109,7 +128,11 @@ export function createServer({ engine, store, config, webDir, token }: {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
     res.write(': connected\n\n');
     const unsubscribe = engine.subscribe((runId) => res.write(`data: ${JSON.stringify({ runId })}\n\n`));
-    res.on('close', unsubscribe);
+    const unwatch = connections.subscribe(() => res.write(`data: ${JSON.stringify({ connections: true })}\n\n`));
+    res.on('close', () => {
+      unsubscribe();
+      unwatch();
+    });
   }
 
   async function file(res: http.ServerResponse, path: string): Promise<void> {
@@ -140,7 +163,9 @@ export function createServer({ engine, store, config, webDir, token }: {
   return http.createServer((req, res) => {
     handle(req, res).catch((error: unknown) => {
       if (res.headersSent) return void res.destroy();
-      if (error instanceof HttpError) return send(res, error.status, { error: error.message });
+      if (error instanceof HttpError || error instanceof ConnectionsError) {
+        return send(res, error.status, { error: error.message });
+      }
       console.error(error);
       send(res, 500, { error: 'Internal error' });
     });

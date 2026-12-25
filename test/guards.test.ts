@@ -72,7 +72,7 @@ describe('parseConfig', () => {
   const refuses = (value: unknown) => { const got = parseConfig(value); assert.ok(!got.ok, `accepted ${JSON.stringify(value)}`); assert.ok(got.error.trim()); };
   test('a good one comes back as it was', () => {
     assert.deepEqual(accepts(JSON.parse(JSON.stringify(config))), config);
-    accepts({ ...config, stageTimeoutMs: 1000, maxAttempts: 1, maxActiveRuns: 1, worker: 'claude', protectedPaths: [] });
+    accepts({ ...config, stageTimeoutMs: 1000, maxAttempts: 1, maxActiveRuns: 1, protectedPaths: [] });
   });
   test('not an object', () => { for (const value of [null, undefined, 1, 'x', [], [config], true]) refuses(value); });
   test('every field is required and none may be added', () => {
@@ -83,7 +83,7 @@ describe('parseConfig', () => {
   test('wrong values', () => {
     for (const repoPath of ['repo', './repo', '../x', '', '~/x', 3, null]) refuses({ ...config, repoPath });
     for (const baseBranch of [1, null, ['main']]) refuses({ ...config, baseBranch });
-    for (const worker of ['gpt', '', null, 'Demo']) refuses({ ...config, worker });
+    refuses({ ...config, worker: 'demo' }); // chosen on the Connections screen now
     for (const key of ['maxAttempts', 'maxActiveRuns', 'stageTimeoutMs']) for (const value of [0, -1, 1.5, 1000.5, '3', '2000', null, Number.NaN, Infinity, true]) refuses({ ...config, [key]: value });
     refuses({ ...config, stageTimeoutMs: 999 });
     accepts({ ...config, stageTimeoutMs: 86_400_000 });

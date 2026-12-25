@@ -28,7 +28,8 @@ Both are in `.claude/launch.json` and listen on this computer only.
 
 ## State
 26 December 2026, during the night:
-- **Core:** all findings of the first review are fixed. Test suite written; a second, independent review is running. The real Claude worker has never run.
-- **Connections:** the code for the four tools, the Keychain and sign-in is in `app/src/connections/`, not yet joined to the engine or server.
-- **Desktop:** a trial window is in `app/desktop/`. Desktop only, no browser version: [[Architecture record]], entry 17. The page in `app/web/` is temporary.
+- **Core (part 1):** finished, reviewed twice, all tests pass, pushed. The real Claude worker has never run.
+- **Connections (part 2):** joined to the engine and server; being tested and reviewed. No real tool has done a run. The tool is chosen in the app, not in the config file; a fresh data folder has none chosen, so the first build says so.
+- **Desktop:** GPUI, decided in [[Architecture record]], entry 20. `app/desktop/ui` design system, `app/desktop/client` starts and talks to the service, `app/desktop/src` screens. Plan: `app/desktop/DESIGN.md`. The page in `app/web/` is temporary and goes when the desktop window has the same screens.
+- **Builds on GitHub** do not start until the owner fixes the billing of `vjk7989`. The Mac's own pipeline is `scripts/ci/local.sh`.
 - **Next:** [[To do]].

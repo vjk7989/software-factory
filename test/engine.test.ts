@@ -8,7 +8,7 @@ import { createEngine } from '../src/engine/engine.ts';
 import { demoWorker } from '../src/engine/demo-worker.ts';
 import { openStore } from '../src/store/store.ts';
 import { makeFactory } from './factory.ts';
-import { cleanup, dirty, git, goodReview, human, initRepo, makeWorker, put, script, sh, system, tempDir, types, userState } from './helpers.ts';
+import { cleanup, dirty, git, goodReview, human, initRepo, makeWorker, pinned, put, script, sh, system, tempDir, types, userState } from './helpers.ts';
 
 const branchHead = (repo: string, id: string) => git(repo, 'rev-parse', `refs/heads/factory/${id}`);
 
@@ -92,9 +92,9 @@ describe('the normal way', () => {
   });
 
   test('a failing worker, a worker that throws and a reviewer that throws never crash the process', async (t) => {
-    const f = makeFactory(t, { worker: { build: async () => ({ exitCode: 3, log: 'WORKERLOG' }), review: async () => ({ exitCode: 0, output: goodReview }) } });
+    const f = makeFactory(t, { worker: pinned({ build: async () => ({ exitCode: 3, log: 'WORKERLOG' }), review: async () => ({ exitCode: 0, output: goodReview }) }) });
     assert.match((await f.go()).state, /NEEDS_ATTENTION/);
-    const g = makeFactory(t, { worker: { build: () => { throw new Error('KABOOM'); }, review: async () => ({ exitCode: 0, output: goodReview }) } });
+    const g = makeFactory(t, { worker: pinned({ build: () => { throw new Error('KABOOM'); }, review: async () => ({ exitCode: 0, output: goodReview }) }) });
     const run = await g.go();
     assert.equal(run.state, 'NEEDS_ATTENTION');
     assert.match(run.reason ?? '', /KABOOM/);
@@ -262,9 +262,9 @@ describe('restart', () => {
     const left: Record<string, Run> = {};
     const steps = (run: Run): RunEvent[] => [
       { type: 'start', actor: system, baseSha: base, branch: `factory/${run.id}`, worktreePath: join(f.dataDir, 'worktrees', run.id) },
-      { type: 'worker_exit', actor: system, attempt: 1, exitCode: 0, headSha: base, changedFiles: ['x'], log: '' },
+      { type: 'worker_exit', actor: system, attempt: 1, exitCode: 0, headSha: base, changedFiles: ['x'], log: '', use: null },
       { type: 'checks_done', actor: system, attempt: 1, sha: base, results: f.config.checks.map((c) => ({ name: c.name, exitCode: 0, durationMs: 1, log: '' })) },
-      { type: 'review_done', actor: system, attempt: 1, sha: base, review: { summary: '', findings: [] } },
+      { type: 'review_done', actor: system, attempt: 1, sha: base, review: { summary: '', findings: [] }, use: null },
       { type: 'approve', actor: human, sha: base },
     ];
     ['BUILDING', 'CHECKING', 'REVIEWING', 'AWAITING_APPROVAL', 'PUBLISHING'].forEach((state, i) => {

@@ -12,11 +12,18 @@ export interface Jobs { core: boolean; tests: string[]; rust: boolean; deps: boo
 // These need the macOS sandbox, so Linux cannot run them. A new test file is not listed here,
 // so it runs on Linux and fails loudly there if it needs the sandbox.
 export const MAC_ONLY = [
+  'test/agent-leftovers.test.ts',
+  'test/agent-runs.test.ts',
+  'test/agents.test.ts',
+  'test/claude-sign-in.test.ts',
   'test/claude-worker.test.ts',
+  'test/connections-server.test.ts',
+  'test/connections.test.ts',
   'test/engine-steps.test.ts',
   'test/engine.test.ts',
   'test/hostile-check.test.ts',
   'test/hostile-worker.test.ts',
+  'test/key-rule.test.ts',
   'test/main.test.ts',
   'test/process.test.ts',
   'test/sandbox.test.ts',

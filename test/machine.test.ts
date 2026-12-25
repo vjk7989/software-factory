@@ -26,9 +26,9 @@ function runIn(state: RunState, changes: Partial<Run> = {}): Run {
 const result = (name: string, exitCode: number | null = 0, log = `${name} log`): CheckResult => ({ name, exitCode, durationMs: 1, log });
 const good = {
   start: { type: 'start', actor: system, baseSha: 'newbase', branch: 'factory/new', worktreePath: '/w/new' },
-  worker_exit: { type: 'worker_exit', actor: system, attempt: 5, exitCode: 0, headSha: 'newhead', changedFiles: ['a.ts'], log: 'worker log' },
+  worker_exit: { type: 'worker_exit', actor: system, attempt: 5, exitCode: 0, headSha: 'newhead', changedFiles: ['a.ts'], log: 'worker log', use: null },
   checks_done: { type: 'checks_done', actor: system, attempt: 5, sha: 'head', results: [result('lint'), result('unit')] },
-  review_done: { type: 'review_done', actor: system, attempt: 5, sha: 'head', review: { summary: 's', findings: [] } },
+  review_done: { type: 'review_done', actor: system, attempt: 5, sha: 'head', review: { summary: 's', findings: [] }, use: null },
   approve: { type: 'approve', actor: human, sha: 'head' },
   reject: { type: 'reject', actor: human, comment: 'do better' },
   published: { type: 'published', actor: system, sha: 'head', ref: 'refs/heads/factory/r1' },

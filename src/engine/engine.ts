@@ -4,15 +4,18 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseReview } from '../core/guards.ts';
 import { transition } from '../core/machine.ts';
 import { ACTIVE_STATES, TERMINAL_STATES } from '../contract.ts';
-import type { Actor, CheckResult, Engine, FactoryConfig, HumanAction, Run, RunEvent, Store, TransitionResult, Worker } from '../contract.ts';
+import type { Actor, CheckResult, Engine, FactoryConfig, HumanAction, PinnedWorker, Run, RunEvent, Store, TransitionResult, Worker } from '../contract.ts';
+import { createGate } from './gate.ts';
 import { addCopy, changedFiles, commitAll, deleteFolder, DIFF_LIMIT, diff, forgetLostCopies, headSha as readHead, removeCopy, removeRunFolder, revParse } from './git.ts';
-import { LOG_LIMIT, run as runProcess } from './process.ts';
+import { LOG_LIMIT } from './process.ts';
 import { sandboxed } from './sandbox.ts';
+import { newMarker, runStage } from './sweep.ts';
 
 const SYSTEM: Actor = { kind: 'system', name: 'engine' };
 /** How long an aborted stage may take to return before it is abandoned. */
 const ABORT_GRACE_MS = 5000;
 const REVIEW_OUTPUT_LIMIT = 1_000_000;
+const REASON_LIMIT = 2000;
 /** All that a check sees of the factory's environment, so no key reaches it. */
 const CHECK_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TERM'];
 
@@ -32,6 +35,7 @@ export function createEngine(options: { store: Store; config: FactoryConfig; wor
   let running = false;
   let pumping = false;
   let pumpAgain = false;
+  const enter = createGate();
 
   const now = () => new Date().toISOString();
 
@@ -139,11 +143,18 @@ export function createEngine(options: { store: Store; config: FactoryConfig; wor
   async function step(job: Job, run: Run): Promise<boolean> {
     const controller = (job.abort = new AbortController());
     const { signal } = controller;
-    const timer = setTimeout(() => controller.abort('timeout'), config.stageTimeoutMs);
+    let timer: NodeJS.Timeout | undefined;
     const done = new AbortController();
     let event: RunEvent | undefined;
     let failure: string | undefined;
     try {
+      // Taken once: what is waited for is what runs.
+      const pinned = run.state === 'BUILDING' || run.state === 'REVIEWING' ? worker.pin() : undefined;
+      const commands = run.state === 'CHECKING' || pinned?.runsCommands;
+      const kind = pinned?.usesKey ? (commands ? 'alone' : 'key') : commands ? 'commands' : undefined;
+      const leave = kind && (await enter(kind, signal));
+      // Waiting does not count in the stage's time.
+      timer = setTimeout(() => controller.abort('timeout'), config.stageTimeoutMs);
       const abandoned = new Promise<never>((_, reject) => {
         signal.addEventListener(
           'abort',
@@ -151,7 +162,8 @@ export function createEngine(options: { store: Store; config: FactoryConfig; wor
           { once: true },
         );
       });
-      event = await Promise.race([stage(run, signal), abandoned]);
+      // Given back when the stage has really ended, also one that was abandoned: its agent may still be running.
+      event = await Promise.race([stage(run, pinned, signal).finally(() => leave?.()), abandoned]);
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error);
     } finally {
@@ -179,7 +191,7 @@ export function createEngine(options: { store: Store; config: FactoryConfig; wor
     }
   }
 
-  async function stage(run: Run, signal: AbortSignal): Promise<RunEvent> {
+  async function stage(run: Run, pinned: PinnedWorker | undefined, signal: AbortSignal): Promise<RunEvent> {
     const { state, attempt, baseSha, branch, worktreePath } = run;
     if (!baseSha || !branch || !worktreePath) throw new Error('run has no worktree');
 
@@ -193,7 +205,7 @@ export function createEngine(options: { store: Store; config: FactoryConfig; wor
       const copy = await addCopy(repo, worktreePath, { branch, baseSha }, signal);
       try {
         signal.throwIfAborted();
-        const result = await worker.build({ run, worktreePath: copy }, signal);
+        const result = await pinned!.build({ run, worktreePath: copy }, signal);
         signal.throwIfAborted();
         await commitAll(repo, copy, `factory: ${run.title} (attempt ${attempt})`, { branch, baseSha }, signal);
         const headSha = await readHead(repo, copy, signal);
@@ -205,6 +217,7 @@ export function createEngine(options: { store: Store; config: FactoryConfig; wor
           headSha,
           changedFiles: await changedFiles(repo, baseSha, headSha, signal),
           log: result.log.slice(-LOG_LIMIT),
+          use: result.use,
         };
       } finally {
         await removeCopy(repo, copy);
@@ -225,9 +238,13 @@ export function createEngine(options: { store: Store; config: FactoryConfig; wor
     const copy = await addCopy(repo, worktreePath, { sha }, signal);
     try {
       signal.throwIfAborted();
-      const result = await worker.review({ run, worktreePath: copy, diff: changes.text }, signal);
-      const valid = result.exitCode === 0 && result.output.length <= REVIEW_OUTPUT_LIMIT;
-      return { type: 'review_done', actor: SYSTEM, attempt, sha, review: valid ? parseReview(result.output) : null };
+      const result = await pinned!.review({ run, worktreePath: copy, diff: changes.text }, signal);
+      // A review that could not run says why; it is not a reviewer's bad answer.
+      if (result.exitCode !== 0) {
+        throw new Error(`the review could not run: ${result.output.slice(-REASON_LIMIT).trim() || 'no output'}`);
+      }
+      const valid = result.output.length <= REVIEW_OUTPUT_LIMIT;
+      return { type: 'review_done', actor: SYSTEM, attempt, sha, review: valid ? parseReview(result.output) : null, use: result.use };
     } finally {
       await removeCopy(repo, copy);
     }
@@ -252,7 +269,8 @@ export function createEngine(options: { store: Store; config: FactoryConfig; wor
         const startedAt = Date.now();
         const command = sandboxed(check.command, { writable: [copy, temp] });
         const env = { ...passed, TMPDIR: realpathSync(temp) };
-        const { exitCode, log } = await runProcess(command, { cwd: copy, signal, replaceEnv: env });
+        const stageOwn = { marker: newMarker(), folders: [copy, temp] };
+        const { exitCode, log } = await runStage(command, { cwd: copy, signal, replaceEnv: env }, stageOwn);
         // sandbox-exec exits with its own code when it cannot start the program.
         const notStarted = exitCode !== 0 && log.startsWith('sandbox-exec: ');
         results.push({ name: check.name, exitCode: notStarted ? null : exitCode, durationMs: Date.now() - startedAt, log });

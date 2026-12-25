@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync, renameSync, symlinkSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -130,5 +132,67 @@ describe('sandboxed', () => {
     const real = Object.getOwnPropertyDescriptor(process, 'platform')!;
     Object.defineProperty(process, 'platform', { ...real, value: 'linux' });
     try { assert.throws(() => sandboxed(['true'], { writable: [] })); } finally { Object.defineProperty(process, 'platform', real); }
+  });
+});
+
+describe('internet mode, for agents', () => {
+  const probe = `const net = require('node:net');
+    const go = (name, options) => new Promise((done) => { const s = net.connect({ ...options, autoSelectFamily: false }); const end = (word) => { s.destroy(); console.log(name, word); done(); };
+      s.setTimeout(1500, () => end('timeout')); s.on('connect', () => end('OPEN')); s.on('error', (e) => end(e.code)); });
+    (async () => { for (const [name, options] of JSON.parse(process.argv[1])) await go(name, options); console.log('OVER'); })();`;
+  async function listeners(t: TestContext) {
+    const dir = tempDir(t);
+    const listen = (where: { host?: string; path?: string }) => new Promise<number>((resolve, reject) => {
+      const server = createServer((socket) => { socket.on('error', () => {}); socket.end(); }).on('error', reject);
+      cleanup(t, () => new Promise((done) => server.close(done)));
+      server.listen({ ...where, ...(where.path ? {} : { port: 0 }) }, () => { const at = server.address(); resolve(at && typeof at === 'object' ? at.port : 0); });
+    });
+    const sock = join(dir, 's');
+    await listen({ path: sock });
+    const v4 = await listen({ host: '127.0.0.1' });
+    const v6 = await listen({ host: '::1' });
+    const lan = Object.values(networkInterfaces()).flat().find((i) => i?.family === 'IPv4' && !i.internal)?.address;
+    const targets: [string, object][] = [
+      ['127.0.0.1', { host: '127.0.0.1', port: v4 }], ['localhost', { host: 'localhost', port: v4, family: 4 }], ['localhost6', { host: 'localhost', port: v6, family: 6 }], ['::1', { host: '::1', port: v6 }],
+      ['0.0.0.0', { host: '0.0.0.0', port: v4 }], ['::', { host: '::', port: v6 }], ['mapped', { host: '::ffff:127.0.0.1', port: v4 }], ['mapped-hex', { host: '::ffff:7f00:1', port: v4 }], ['unix', { path: sock }],
+      ...(lan ? [['lan', { host: lan, port: await listen({ host: lan }) }] as [string, object]] : []),
+    ];
+    return { dir, targets, v4 };
+  }
+  // The servers live in this process, so it must not block while the child runs.
+  const ask = (command: string[], cwd: string) => new Promise<string>((resolve, reject) => { execFile(command[0]!, command.slice(1), { cwd, encoding: 'utf8', timeout: 60_000 }, (error, stdout, stderr) => (error ? reject(new Error(stderr || String(error))) : resolve(stdout))); });
+
+  test('every address of this computer is refused; outside the sandbox each one answers', async (t) => {
+    const { dir, targets } = await listeners(t);
+    const command = [node, '-e', probe, JSON.stringify(targets)];
+    const outside = await ask(command, dir);
+    for (const [name] of targets) assert.match(outside, new RegExp(`^${name.replaceAll('.', '\\.')} OPEN$`, 'm'), outside);
+    const inside = await ask(sandboxed(command, { writable: [dir], network: 'internet' }), dir);
+    assert.match(inside, /OVER/);
+    assert.doesNotMatch(inside, /OPEN/, inside);
+    assert.doesNotMatch(inside, /timeout/, inside);
+  });
+
+  test('one port can be opened, and only that one', async (t) => {
+    const { dir, targets, v4 } = await listeners(t);
+    const inside = await ask(sandboxed([node, '-e', probe, JSON.stringify([['chosen', { host: '127.0.0.1', port: v4 }], ...targets.filter(([, where]) => (where as { port?: number }).port !== v4)])], { writable: [dir], network: 'internet', loopbackPort: v4 }), dir);
+    assert.match(inside, /^chosen OPEN$/m, inside);
+    assert.equal(inside.match(/OPEN/g)?.length, 1, inside);
+  });
+
+  test('other addresses are not refused by the sandbox, but are for a check', async (t) => {
+    const dir = tempDir(t);
+    // 192.0.2.1 is reserved for documentation: nobody answers there, and nothing is sent to anyone.
+    const command = [node, '-e', probe, JSON.stringify([['far', { host: '192.0.2.1', port: 443 }]])];
+    assert.doesNotMatch(await ask(sandboxed(command, { writable: [dir], network: 'internet' }), dir), /EPERM/);
+    assert.match(await ask(sandboxed(command, { writable: [dir] }), dir), /far EPERM/);
+  });
+
+  test('writing outside is as closed as for a check', (t) => {
+    const root = tempDir(t);
+    mkdirSync(join(root, 'in'));
+    const command = sandboxed(['/bin/sh', '-c', 'echo x > ../out && echo OUT; echo x > f && echo IN; true'], { writable: [join(root, 'in')], network: 'internet' });
+    const got = spawnSync(command[0]!, command.slice(1), { cwd: join(root, 'in'), encoding: 'utf8', timeout: 60_000 });
+    assert.equal(got.stdout, 'IN\n', got.stderr);
   });
 });

@@ -26,7 +26,8 @@ Roles: Opus coordinates, Sonnet develops, a separate Opus writes tests, Haiku ru
 - [x] Workers kept running if the factory crashed: a watchdog stops them
 - [x] Smaller notes: stop time, git time limits, old results after a retry, protected paths, output size
 - [x] Found by the tester: a check could read the factory's environment. No sandbox rule stops that, so the factory restarts itself without any keys
-- [ ] Second review, by a fresh reviewer: running
+- [x] Second review, by a fresh reviewer: 14 findings, all fixed, then checked again by the same reviewer
+- [x] Full suite on the first commit: 363 of 364; the last one was an outdated file list in the pipeline, fixed
 
 Dismissed: "startup check missing". It is there now, in `main.ts`.
 
@@ -56,3 +57,5 @@ Goal, in order: finish part 1 (tests pass, code review, first commit and push); 
 - [ ] A yes before the first paid run
 - [ ] Huly, before its first start: yes or no to Redpanda 25.2.14 inside it. It has an open critical report (CVE-2026-82266, its admin port has no password). Here that port is reachable only by Huly's own parts, and every version up to 26.2.2 is affected
 - [ ] Huly, first account: its sign-up asks to accept the publisher's terms. Only the owner can do that
+- [ ] **GitHub builds are blocked.** GitHub did not start the first run: "recent account payments have failed or your spending limit needs to be increased". Fix it on GitHub, account `vjk7989`, Settings, Billing & plans. Until then nothing is built or tested on Windows and Linux; the Mac runs the same checks with `scripts/ci/local.sh`
+- [ ] **Claude through Bedrock, Google, Foundry, `ANTHROPIC_API_KEY` or a key helper** is shown as "not supported yet" (record, entry 21). Decide: build it before selling, or ask the lawyer if a first version may go without. Anthropic's terms say a product may not restrict the ways to sign in

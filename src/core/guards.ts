@@ -43,7 +43,7 @@ export function parseReview(output: string): Review | null {
 
 const CONFIG_KEYS = [
   'repoPath', 'baseBranch', 'checks', 'protectedPaths',
-  'maxAttempts', 'maxActiveRuns', 'stageTimeoutMs', 'worker',
+  'maxAttempts', 'maxActiveRuns', 'stageTimeoutMs',
 ];
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
@@ -57,7 +57,7 @@ export function parseConfig(value: unknown): { ok: true; config: FactoryConfig }
   const missing = CONFIG_KEYS.find((k) => !Object.hasOwn(value, k));
   if (missing !== undefined) return fail(`missing key: ${missing}`);
 
-  const { repoPath, baseBranch, checks, protectedPaths, maxAttempts, maxActiveRuns, stageTimeoutMs, worker } = value;
+  const { repoPath, baseBranch, checks, protectedPaths, maxAttempts, maxActiveRuns, stageTimeoutMs } = value;
   if (!isText(repoPath) || !isAbsolute(repoPath)) return fail('repoPath must be an absolute path');
   if (!isText(baseBranch)) return fail('baseBranch must be a non-empty string');
   if (!Array.isArray(checks) || checks.length === 0) return fail('checks must have at least one check');
@@ -86,6 +86,5 @@ export function parseConfig(value: unknown): { ok: true; config: FactoryConfig }
   if (!isCount(stageTimeoutMs, 1000) || (stageTimeoutMs as number) > 86_400_000) {
     return fail('stageTimeoutMs must be an integer from 1000 to 86400000');
   }
-  if (worker !== 'demo' && worker !== 'claude') return fail('worker must be "demo" or "claude"');
   return { ok: true, config: value as unknown as FactoryConfig };
 }

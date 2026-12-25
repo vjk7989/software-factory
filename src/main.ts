@@ -2,9 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { claudeEnvNames } from './connections/claude-env.ts';
+import { createConnections } from './connections/connections.ts';
 import { parseConfig } from './core/guards.ts';
-import { claudeWorker } from './engine/claude-worker.ts';
-import { demoWorker } from './engine/demo-worker.ts';
 import { createEngine } from './engine/engine.ts';
 import { git, revParse } from './engine/git.ts';
 import { createServer } from './server/server.ts';
@@ -16,6 +16,9 @@ const KEEP = [
   'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR',
   'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'PORT',
 ];
+const claudeNames = claudeEnvNames(process.env);
+if (claudeNames.length > 0) process.env.FACTORY_CLAUDE_ENV = claudeNames.join(',');
+else delete process.env.FACTORY_CLAUDE_ENV;
 const extra = Object.keys(process.env).filter((name) => !KEEP.includes(name) && !name.startsWith('FACTORY_') && name !== '__CF_USER_TEXT_ENCODING');
 if (extra.length > 0 && process.execve) {
   const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !extra.includes(name)));
@@ -69,12 +72,12 @@ try {
   const dataDir = resolve(process.env.FACTORY_DATA || '.data');
   mkdirSync(dataDir, { recursive: true });
   const store = openStore(join(dataDir, 'factory.db'));
-  const worker = config.worker === 'claude' ? claudeWorker() : demoWorker();
-  const engine = createEngine({ store, config, worker, dataDir });
+  const connections = createConnections({ dataDir });
+  const engine = createEngine({ store, config, worker: connections.worker(), dataDir });
   const webDir = fileURLToPath(new URL('../web/dist', import.meta.url));
   // Kept in memory only: whoever started the service reads it from the line printed below.
   const token = randomBytes(32).toString('hex');
-  const server = createServer({ engine, store, config, webDir, token });
+  const server = createServer({ engine, store, config, connections, webDir, token });
 
   // Listen before starting the engine: a taken port usually means another factory owns these runs.
   await new Promise<void>((done, reject) => {

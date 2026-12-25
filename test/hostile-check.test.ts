@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import type { HumanAction } from '../src/contract.ts';
 import { createServer } from '../src/server/server.ts';
-import { makeFactory } from './factory.ts';
+import { makeFactory, noConnections } from './factory.ts';
 import { cleanup, dirty, git, goodReview, human, initRepo, js, makeWorker, marker, node, put, sh, tempDir, userState, victimIn, withMarker } from './helpers.ts';
 
 // Tries every way in, prints what it got, and never fails, so that the check itself passes.
@@ -35,7 +35,7 @@ test('a check cannot reach the factory\'s own server and approve a run; the same
   const token = 'ab'.repeat(32); // given to the attacker, so that only the sandbox stands in its way
   const hits: string[] = [];
   const listen = async (where: object) => {
-    const server = createServer({ engine: f.engine, store: f.store, config: f.config, webDir: root, token });
+    const server = createServer({ engine: f.engine, store: f.store, config: f.config, connections: noConnections(t), webDir: root, token });
     server.on('request', (request) => hits.push(`${request.method} ${request.url}`));
     cleanup(t, () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(where, resolve); });
@@ -190,7 +190,7 @@ test('no key from the factory\'s environment reaches a check', async (t) => {
   const f = makeFactory(t, { config: { checks: [js('env', 'console.log(JSON.stringify(process.env))'), sh('echo', 'echo "[$FAKE_API_KEY]"')] } });
   const run = await f.go();
   const env = JSON.parse(f.log(run.id, 'env')) as Record<string, string>;
-  const allowed = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR', '__CF_USER_TEXT_ENCODING' /* macOS adds it */];
+  const allowed = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR', 'FACTORY_STAGE', '__CF_USER_TEXT_ENCODING' /* macOS adds it */];
   assert.deepEqual(Object.keys(env).filter((name) => !allowed.includes(name)), []);
   assert.ok(env['PATH'] && env['HOME']);
   assert.equal(f.log(run.id, 'echo').trim(), '[]');

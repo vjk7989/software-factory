@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Actor, CheckConfig, FactoryConfig, Run, StoredEvent, Worker } from '../src/contract.ts';
+import type { Actor, CheckConfig, FactoryConfig, PinnedWorker, Run, StoredEvent, Worker, WorkerInput } from '../src/contract.ts';
 
 export const human: Actor = { kind: 'human', name: 'tester' };
 export const system: Actor = { kind: 'system', name: 'factory' };
@@ -116,7 +116,7 @@ export const sh = (name: string, code: string, ...args: string[]): CheckConfig =
 export function makeConfig(repoPath: string, overrides: Partial<FactoryConfig> = {}): FactoryConfig {
   return {
     repoPath, baseBranch: 'main', checks: [passing], protectedPaths: [], maxAttempts: 1,
-    maxActiveRuns: 2, stageTimeoutMs: 120_000, worker: 'demo', ...overrides,
+    maxActiveRuns: 2, stageTimeoutMs: 120_000, ...overrides,
   };
 }
 
@@ -125,7 +125,7 @@ export function makeWorker(parts: {
   build?: (path: string, run: Run, signal: AbortSignal) => unknown;
   review?: (input: { run: Run; worktreePath: string; diff: string }, signal: AbortSignal) => string | Promise<string>;
 } = {}): Worker {
-  return {
+  return pinned({
     async build({ run, worktreePath }, signal) {
       if (parts.build) await parts.build(worktreePath, run, signal);
       else put(worktreePath, { 'change.txt': `attempt ${run.attempt}\n` });
@@ -134,7 +134,22 @@ export function makeWorker(parts: {
     async review(input, signal) {
       return { exitCode: 0, output: parts.review ? await parts.review(input, signal) : goodReview };
     },
-  };
+  });
+}
+
+type Build = Omit<Awaited<ReturnType<PinnedWorker['build']>>, 'use'>;
+type Reviewed = Omit<Awaited<ReturnType<PinnedWorker['review']>>, 'use'>;
+/** A worker that always pins the same thing. `flags` is asked at each pin. */
+export function pinned(parts: {
+  build: (input: WorkerInput, signal: AbortSignal) => Promise<Build>;
+  review: (input: WorkerInput & { diff: string }, signal: AbortSignal) => Promise<Reviewed>;
+}, flags: () => { usesKey: boolean; runsCommands?: boolean } = () => ({ usesKey: false })): Worker {
+  return { pin: () => ({
+    runsCommands: false,
+    ...flags(),
+    build: async (input, signal) => ({ ...(await parts.build(input, signal)), use: null }),
+    review: async (input, signal) => ({ ...(await parts.review(input, signal)), use: null }),
+  }) };
 }
 
 export const types = (events: StoredEvent[]) => events.filter((e) => e.accepted).map((e) => e.event.type);

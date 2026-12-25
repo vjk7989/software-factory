@@ -68,10 +68,10 @@ export interface Review {
 
 export type RunEvent =
   | { type: 'start'; actor: Actor; baseSha: string; branch: string; worktreePath: string }
-  | { type: 'worker_exit'; actor: Actor; attempt: number; exitCode: number | null; headSha: string | null; changedFiles: string[]; log: string }
+  | { type: 'worker_exit'; actor: Actor; attempt: number; exitCode: number | null; headSha: string | null; changedFiles: string[]; log: string; use: ToolUse | null }
   | { type: 'checks_done'; actor: Actor; attempt: number; sha: string; results: CheckResult[] }
-  /** `review` is null when the reviewer's output was not valid. */
-  | { type: 'review_done'; actor: Actor; attempt: number; sha: string; review: Review | null }
+  /** `review` is null when the reviewer's output was not valid. `use`: evidence only, null when no tool ran. */
+  | { type: 'review_done'; actor: Actor; attempt: number; sha: string; review: Review | null; use: ToolUse | null }
   | { type: 'approve'; actor: Actor; sha: string }
   | { type: 'reject'; actor: Actor; comment: string }
   | { type: 'published'; actor: Actor; sha: string; ref: string }
@@ -96,7 +96,6 @@ export interface FactoryConfig {
   maxAttempts: number;
   maxActiveRuns: number;
   stageTimeoutMs: number;
-  worker: 'demo' | 'claude';
 }
 
 export type TransitionResult = { ok: true; run: Run } | { ok: false; reason: string };
@@ -135,11 +134,19 @@ export interface WorkerInput {
   run: Run;
   worktreePath: string;
 }
-/** Does the open-ended work. Its output is only ever evidence. */
 export interface Worker {
-  build(input: WorkerInput, signal: AbortSignal): Promise<{ exitCode: number | null; log: string }>;
+  /** The tool chosen on the Connections screen at this moment. Called once per build or review. */
+  pin(): PinnedWorker;
+}
+/** Does the open-ended work. Its output is only ever evidence. */
+export interface PinnedWorker {
+  /** True: the agent is given an API key, so no check may run at the same time (SPEC.md, Engine). */
+  usesKey: boolean;
+  /** True: the agent has a shell, so no agent given an API key may run at the same time. */
+  runsCommands: boolean;
+  build(input: WorkerInput, signal: AbortSignal): Promise<{ exitCode: number | null; log: string; use: ToolUse | null }>;
   /** `output` is raw text; the engine validates it with `parseReview`. */
-  review(input: WorkerInput & { diff: string }, signal: AbortSignal): Promise<{ exitCode: number | null; output: string }>;
+  review(input: WorkerInput & { diff: string }, signal: AbortSignal): Promise<{ exitCode: number | null; output: string; use: ToolUse | null }>;
 }
 
 export type HumanAction =
@@ -201,7 +208,8 @@ export interface ToolStatus {
   name: string;
   path: string | null;
   version: string | null;
-  signIn: 'in' | 'out' | 'unknown' | 'not-needed';
+  /** unsupported: signed in in a way we cannot use yet; `detail` says which and why. */
+  signIn: 'in' | 'out' | 'unknown' | 'not-needed' | 'unsupported';
   billing: Billing;
   /** One plain sentence, or null. */
   detail: string | null;
