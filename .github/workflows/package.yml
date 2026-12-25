@@ -1,0 +1,49 @@
+# Skeleton: release binaries for Windows and Linux, kept as artifacts. Nothing is published
+# and there is no installer yet. macOS is built on the Mac.
+name: package
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*-beta*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-suite:
+    permissions:
+      contents: read
+      pull-requests: read # ci.yml's first job asks for it
+    uses: ./.github/workflows/ci.yml
+    with:
+      all: true
+
+  build:
+    needs: full-suite
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-24.04, binary: factory-desktop }
+          - { os: windows-2025, binary: factory-desktop.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust
+        with:
+          profile: release
+      - run: cargo build --release --locked
+        working-directory: desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factory-desktop-${{ runner.os }}
+          path: desktop/target/release/${{ matrix.binary }}
+          if-no-files-found: error
+          retention-days: 14

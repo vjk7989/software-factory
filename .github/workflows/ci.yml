@@ -1,0 +1,136 @@
+# Builds only what changed (scripts/ci/affected.ts). macOS is never built here: run scripts/ci/local.sh on the Mac.
+name: ci
+
+on:
+  push:
+    branches: ['**']
+  pull_request: # the full suite, before a merge to main
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch: # the full suite, by request
+  workflow_call: # package.yml, before a beta
+    inputs:
+      all:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A newer push cancels the older run. Runs on main are never cancelled: each one checks only its own push.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 26.6.0
+
+jobs:
+  decide:
+    # A draft pull request is already covered by the push run.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      core: ${{ steps.affected.outputs.core }}
+      rust: ${{ steps.affected.outputs.rust }}
+      deps: ${{ steps.affected.outputs.deps }}
+      linux_tests: ${{ steps.affected.outputs.linux_tests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - run: node --test scripts/ci/affected.test.ts
+      - id: affected
+        env:
+          ALL: ${{ inputs.all || github.event_name == 'workflow_dispatch' }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -o pipefail
+          affected() { node scripts/ci/affected.ts "$@" | tee -a "$GITHUB_OUTPUT"; }
+          changed() { git diff --name-only --no-renames -z "$@"; }
+          if [ "$ALL" = true ]; then
+            affected --all
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            changed HEAD^1 HEAD | affected --full -
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then changed "$BEFORE" HEAD | affected -; else affected --all; fi
+          else
+            # An open pull request runs the full suite for this same commit.
+            # A failed query counts as none: better to test twice than not at all.
+            if ! open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&head=$OWNER:$GITHUB_REF_NAME" --jq 'map(select(.draft | not)) | length'); then open=0; fi
+            if [ "$open" != 0 ]; then echo "The pull request run covers this push."
+            # Everything the branch changed, not only this push, so a cancelled run loses nothing.
+            elif git rev-parse -q --verify origin/main >/dev/null; then changed origin/main...HEAD | affected -
+            else affected --all; fi
+          fi
+
+  core:
+    needs: decide
+    if: needs.decide.outputs.core == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm run web:build
+      # Only tests that need no macOS sandbox. An empty list must not reach `node --test`: it would run everything.
+      - if: needs.decide.outputs.linux_tests != ''
+        env:
+          TESTS: ${{ needs.decide.outputs.linux_tests }}
+        run: node --test $TESTS
+
+  rust:
+    needs: decide
+    if: needs.decide.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: rust-linux, os: ubuntu-24.04 }
+          - { name: rust-windows, os: windows-2025 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust
+        with:
+          profile: debug
+      - run: cargo test --locked
+        working-directory: desktop
+
+  dependencies:
+    needs: decide
+    if: needs.decide.outputs.deps == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run deps:check

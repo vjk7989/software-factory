@@ -1,0 +1,40 @@
+# Shared by ci.yml and package.yml: system packages, the pinned toolchain and the cargo cache.
+name: rust
+inputs:
+  profile:
+    description: debug or release; each has its own cache
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      # GPUI (the list h0x/app uses) plus GTK and WebKit for the embedded web view.
+      run: |
+        apt="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+        sudo apt-get $apt update
+        sudo apt-get $apt install -y --no-install-recommends \
+          pkg-config clang libclang-dev \
+          libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+          libvulkan-dev libfontconfig-dev libfreetype-dev \
+          libgtk-3-dev libwebkit2gtk-4.1-dev
+    - shell: bash
+      # The version the Mac builds with. rustup is already on the runner.
+      run: |
+        rustup toolchain install 1.95.0 --profile minimal
+        rustup default 1.95.0
+        echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          desktop/target
+        key: rust-1.95.0-${{ runner.os }}-${{ inputs.profile }}-${{ hashFiles('desktop/Cargo.lock', 'desktop/Cargo.toml', 'desktop/vendor/**') }}
+        restore-keys: rust-1.95.0-${{ runner.os }}-${{ inputs.profile }}-
+    # A fresh checkout makes the vendored crates look newer than the cache, so cargo would rebuild them.
+    # Only on an exact hit, when the key proves their content is the same.
+    - if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: find desktop/vendor -exec touch -t 200001010000 {} +

@@ -1,0 +1,8 @@
+{
+  "installScripts": {
+    "esbuild": "Downloads or checks its own binary. Scripts are off; it works without because the binary comes as its own package.",
+    "fsevents": "Optional file watcher for Vite. Scripts are off; the package ships a ready-made binary."
+  },
+  "young": {},
+  "advisories": {}
+}
