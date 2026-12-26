@@ -116,7 +116,7 @@ jobs:
       - uses: ./.github/actions/rust
         with:
           profile: debug
-      - run: cargo test --locked
+      - run: cargo test --locked --workspace
         working-directory: desktop
 
   dependencies:

@@ -27,9 +27,11 @@ Both are in `.claude/launch.json` and listen on this computer only.
 - **Huly (Intabia fork 0.8.87):** prepared in `run/huly`, **never started**. First time `run/huly/start.sh --pull`, later `start.sh` and `stop.sh`; address http://localhost:8087. Needs a 2.2 GB download, 8 to 10 GB of disk and 6 GB of memory. Do not start it while builds run: on 26 December it filled the memory and the disk. How it tells us about assignments and takes status back: `run/huly/README.md`. Two decisions wait in [[To do]].
 
 ## State
-26 December 2026, during the night:
-- **Core (part 1):** finished, reviewed twice, all tests pass, pushed. The real Claude worker has never run.
-- **Connections (part 2):** joined to the engine and server; being tested and reviewed. No real tool has done a run. The tool is chosen in the app, not in the config file; a fresh data folder has none chosen, so the first build says so.
-- **Desktop:** GPUI, decided in [[Architecture record]], entry 20. `app/desktop/ui` design system, `app/desktop/client` starts and talks to the service, `app/desktop/src` screens. Plan: `app/desktop/DESIGN.md`. The page in `app/web/` is temporary and goes when the desktop window has the same screens.
+Night of 26 to 27 December 2026:
+- **Core (part 1):** finished, reviewed twice, tested, pushed.
+- **Connections (part 2):** finished in the service and in the window, reviewed, tested against stand-in tools, pushed. **No real tool has done a run**; that needs the owner's sign-in and a yes to the first paid run. The tool is chosen in the app, not in the config file.
+- **Desktop, first version:** a real window (GPUI; [[Architecture record]], entry 20) with Runs, one run with its diff and Approve, Connections, Settings with themes, and Licences. It starts the service itself. Tried with the demo tool, driven by a script; nobody has used it by hand yet. Only built on this Mac. Plan and rules: `app/desktop/DESIGN.md`.
+- **Start the window** from `app/desktop`: `../scripts/ci/locked.pl 40 cargo build -j 4`, then `FACTORY_CONFIG="$PWD/../../run/factory/config.json" cargo run`. It starts its own service on a free port; close any other factory that uses the same data folder first. Pictures without a screen: build with `--features shots`.
+- **Temporary:** the page in `app/web/`, its cookie sign-in and `/?token=`. Remove them, with React and Vite, once the owner has tried the window.
 - **Builds on GitHub** do not start until the owner fixes the billing of `vjk7989`. The Mac's own pipeline is `scripts/ci/local.sh`.
-- **Next:** [[To do]].
+- **Next:** part 3, Paperclip inside the app. See [[To do]].

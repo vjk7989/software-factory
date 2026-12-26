@@ -1,0 +1,20 @@
+[package]
+name = "factory-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Saves a window's drawing as a PNG, for checking screens without a display.
+shots = ["gpui/render-to-image", "dep:gpui_macos", "dep:image"]
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+gpui.workspace = true
+gpui-base = { path = "../vendor/gpui-kit/crates/base" }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui_macos = { package = "gpui-pre-macos", version = "=0.3.8", features = ["render-to-image"], optional = true }

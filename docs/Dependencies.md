@@ -13,6 +13,7 @@ Direct dependencies only; the lockfiles hold the rest. Rule: [[Architecture reco
 | serde, serde_json (Rust) | 1.0.230 and 1.0.157, see `app/desktop/Cargo.lock` | Desktop app: reads theme files and the theme setting | crates.io, over 7 days old, no high report | 2026-12-26 |
 | image (Rust) | 0.25.10 | Desktop app: saves screenshots as PNG, only with the `shots` feature (also `gpui-pre-macos` 0.3.8, the copy in `vendor`) | crates.io, already in the lockfile, over 7 days old | 2026-12-26 |
 | futures (Rust) | 0.3.34, see `app/desktop/Cargo.lock` | Desktop app: passes the service's events from their thread to the window | crates.io, already in the lockfile, over 7 days old, no high report | 2026-12-26 |
+| chrono (Rust) | 0.4.45, see `app/desktop/Cargo.lock` | Desktop app: shows times in the computer's own time zone | crates.io, already in the lockfile, over 7 days old, no high report; marked unmaintained (RUSTSEC-2026-0543) | 2026-12-26 |
 
 First run, 2026-12-26: five npm packages were under 7 days old and were moved to older versions. The Rust trial had four withdrawn crates and one that was too new, with no known attack; being replaced.
 

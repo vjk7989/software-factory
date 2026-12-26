@@ -79,7 +79,7 @@ wait
 # Heavy parts, one after the other, each with a time limit in minutes. The time shown includes waiting for the lock.
 # shellcheck disable=SC2086
 if [ "$full" = true ]; then heavy full-suite 5 node --test $tests; fi
-if [ "$rust" = true ]; then heavy rust 40 cargo test --locked --manifest-path desktop/Cargo.toml; fi
+if [ "$rust" = true ]; then heavy rust 40 cargo test --locked --workspace --manifest-path desktop/Cargo.toml; fi
 
 status=0
 for result in "$logs"/*.result; do

@@ -1,0 +1,50 @@
+[workspace]
+members = ["ui", "client"]
+exclude = ["vendor"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.8" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.8", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[package]
+name = "factory-desktop"
+default-run = "factory-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+shots = ["factory-ui/shots"]
+
+[dependencies]
+factory-client = { path = "client" }
+factory-ui = { path = "ui" }
+# Local time, on each system the app is built for.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+futures = "0.3"
+serde_json.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+
+[patch.crates-io]
+# Copies from h0x/app (see ../THIRD_PARTY.md). The macOS one lets an idle
+# window stop waking every vsync; it needs the other two.
+gpui-pre = { path = "vendor/gpui-pre" }
+gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
+gpui-pre-macos = { path = "vendor/gpui-pre-macos" }
+
+[profile.dev]
+debug = false
+incremental = true
+
+[profile.dev.package."*"]
+opt-level = 2

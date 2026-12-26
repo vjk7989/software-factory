@@ -9,14 +9,14 @@ Roles: Opus coordinates, Sonnet develops, a separate Opus writes tests, Haiku ru
 | Task | Subtasks | Who | State |
 |---|---|---|---|
 | Contract and behaviour spec | `app/src/contract.ts`, `app/SPEC.md` | Opus | Done |
-| A. Rules and storage | Guards; transition table; event log | Sonnet A | Written, being tested |
-| B. Engine | Processes; git copies; stages and queue; demo and Claude workers | Sonnet B | Written, being tested |
-| C. Server and page | Routes; live updates; blueprint, board, runs, run page | Sonnet C | Written, being tested |
-| T. Tests | Rules, guards, storage, engine, server | Opus tester | Written, being run |
-| Run the tests | Full suite, report failures | Tester | Running |
+| A. Rules and storage | Guards; transition table; event log | Sonnet A | Done |
+| B. Engine | Processes; git copies; stages and queue; demo and Claude workers | Sonnet B | Done |
+| C. Server and page | Routes; live updates; blueprint, board, runs, run page | Sonnet C | Done; the page is replaced by the desktop window |
+| T. Tests | Rules, guards, storage, engine, server | Opus tester | Done |
+| Run the tests | Full suite, report failures | Tester | Done |
 | Fix and repeat | Send each failure to its owner | Sonnet | As found |
-| Review the code | Correctness and safety | Fable, then a fresh Opus | First done; second running |
-| Try it | One request from start to finish in the browser | Opus | Reached approval; approve and publish not tried |
+| Review the code | Correctness and safety | Fable, then a fresh Opus | Both done, all findings fixed |
+| Try it | One request from start to finish in the browser | Opus | Done with the demo tool, up to publish |
 
 ### First review's findings, all fixed on 26 December
 - [x] A worker could redirect its copy's `.git` file and commit to the owner's branch
@@ -51,6 +51,16 @@ The owner's standing rule, 26 December 2026: rebrand first, then rewrite the ins
 
 ## Night of 26 to 27 December 2026
 Goal, in order: finish part 1 (tests pass, code review, first commit and push); decide the desktop framework; a first desktop window from the design system showing real runs; as much of connections as fits.
+
+- [x] Core: tests, two reviews, pushed
+- [x] Desktop framework: GPUI
+- [x] Connections: Claude, Codex, OpenCode, Pi and the demo, in the service and the window
+- [x] First desktop window with real runs of the demo tool
+- [ ] One real run with each tool (needs the owner, below)
+- [ ] Try the window by hand: mouse, keyboard, trackpad
+- [ ] Remove the temporary page in `app/web/`
+- [ ] Service contract: a field that says a diff was cut, and a flag for tools with their own sign-in; the window guesses both today
+- [ ] Desktop version 2: theme editor, import and export, web windows, packaging with its own Node
 
 ### Needs the owner
 - [ ] Sign in to Claude, Codex, OpenCode or Pi, or save an API key, in the app itself
