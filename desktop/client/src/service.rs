@@ -404,10 +404,15 @@ mod tests {
 
     #[test]
     fn a_node_that_does_not_answer_is_given_up_on() {
-        // `yes` never ends, whatever it is asked.
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir().join(format!("factory-silent-node-{}", std::process::id()));
+        std::fs::write(&path, "#!/bin/sh\nexec sleep 30\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
         let started = Instant::now();
         let limit = Duration::from_millis(300);
-        let error = version_of(Path::new("/usr/bin/yes"), limit).unwrap_err();
+        let result = version_of(&path, limit);
+        std::fs::remove_file(&path).unwrap();
+        let error = result.unwrap_err();
         assert!(
             error.to_string().contains("did not say its version"),
             "{error}"

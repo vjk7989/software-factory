@@ -60,7 +60,7 @@ Goal, in order: finish part 1 (tests pass, code review, first commit and push); 
 - [ ] Try the window by hand: mouse, keyboard, trackpad
 - [ ] Remove the temporary page in `app/web/`
 - [ ] Service contract: a field that says a diff was cut, and a flag for tools with their own sign-in; the window guesses both today
-- [ ] Linux and Windows: a build and test run on GitHub after the compile fix. The factory service itself still runs on macOS only, because its sandbox is
+- [ ] Linux and Windows: Windows passed its build and tests on GitHub; Linux compiles, all its tests still have to pass. The factory service itself still runs on macOS only, because its sandbox is
 - [ ] Linux: h0x also patches `gpui-pre-linux` (accents, several keyboards, first dark frame). Take it when Linux is tried by hand
 - [ ] Desktop version 2: theme editor, import and export, web windows, packaging with its own Node
 
@@ -69,5 +69,5 @@ Goal, in order: finish part 1 (tests pass, code review, first commit and push); 
 - [ ] A yes before the first paid run
 - [ ] Huly, before its first start: yes or no to Redpanda 25.2.14 inside it. It has an open critical report (CVE-2026-82266, its admin port has no password). Here that port is reachable only by Huly's own parts, and every version up to 26.2.2 is affected
 - [ ] Huly, first account: its sign-up asks to accept the publisher's terms. Only the owner can do that
-- [ ] **GitHub builds are blocked** while the repository is private: "recent account payments have failed or your spending limit needs to be increased". Fix it on GitHub, account `vjk7989`, Settings, Billing & plans. One run on 26 December, with the repository public for about 90 seconds, showed that Linux and Windows did not compile. That is fixed, but not yet built there
+- [ ] **Before the repository goes private again**, GitHub builds need this fixed: "recent account payments have failed or your spending limit needs to be increased". Fix it on GitHub, account `vjk7989`, Settings, Billing & plans. One run on 26 December, with the repository public for about 90 seconds, showed that Linux and Windows did not compile. That is fixed
 - [ ] **Claude through Bedrock, Google, Foundry, `ANTHROPIC_API_KEY` or a key helper** is shown as "not supported yet" (record, entry 21). Decide: build it before selling, or ask the lawyer if a first version may go without. Anthropic's terms say a product may not restrict the ways to sign in
