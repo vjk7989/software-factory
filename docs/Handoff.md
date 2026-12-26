@@ -19,7 +19,7 @@ Both are in `.claude/launch.json` and listen on this computer only.
 - `mastra-factory`, port 4111. Login removed by `src/mastra/local-auth.ts`, for local use only. The linked repository is a made-up database row and GitLab points at a dead address. No model connected.
 - `paperclip`, port 3100. Its own no-login local mode, data in `run/paperclip/.data`. One sample company, no agents.
 
-- **Shared Mac:** run heavy builds and full test suites through `lockf -k /Users/Bson/software-factoryy/run/.heavy-build.lock <command>`. At most 6 compile jobs. Stop below 15 GB of free disk.
+- **Shared Mac:** run heavy builds and full test suites with `app/scripts/ci/locked.pl <minutes> <command>`. It waits for the lock shared by all sessions, then stops the job and everything it started when the time is up (exit code 124, counts as failed). About twice the normal time, never over 45 minutes; the test suite gets 5. At most 6 compile jobs. Stop below 15 GB of free disk.
 - **New dependency:** check it first with `npm run deps:check` in `app/`, then add it to [[Dependencies]].
 - **GitHub:** `app/` is a git repository with the remote `vjk7989/software-factory` (private). The owner allowed commits and pushes there. Sign-in is set for this repository only. Never change its visibility.
 - **Docker:** `. run/docker/env.sh` gives `colima`, `docker` and `docker compose`. Nothing is installed system-wide. Homebrew here belongs to another user account; leave it alone.

@@ -4,7 +4,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 
-lock=${FACTORY_BUILD_LOCK:-$PWD/../run/.heavy-build.lock}
+export FACTORY_BUILD_LOCK=${FACTORY_BUILD_LOCK:-$PWD/../run/.heavy-build.lock}
 min_free_gb=15
 jobs=${CARGO_BUILD_JOBS:-6}
 [ "$jobs" -le 6 ] || jobs=6
@@ -57,8 +57,8 @@ heavy() {
     echo "$name: refused, ${free} GB free, ${min_free_gb} needed"
     return
   fi
-  mkdir -p "$(dirname "$lock")"
-  part "$name" lockf -k "$lock" "$@"
+  mkdir -p "$(dirname "$FACTORY_BUILD_LOCK")"
+  part "$name" scripts/ci/locked.pl "$@"
 }
 
 if [ ! -d node_modules ] && [ "$core$deps" != falsefalse ]; then
@@ -76,10 +76,10 @@ fi
 if [ "$deps" = true ]; then part dependencies npm run deps:check & fi
 wait
 
-# Heavy parts, one after the other. The time includes waiting for the lock.
+# Heavy parts, one after the other, each with a time limit in minutes. The time shown includes waiting for the lock.
 # shellcheck disable=SC2086
-if [ "$full" = true ]; then heavy full-suite node --test $tests; fi
-if [ "$rust" = true ]; then heavy rust cargo test --locked --manifest-path desktop/Cargo.toml; fi
+if [ "$full" = true ]; then heavy full-suite 5 node --test $tests; fi
+if [ "$rust" = true ]; then heavy rust 40 cargo test --locked --manifest-path desktop/Cargo.toml; fi
 
 status=0
 for result in "$logs"/*.result; do
