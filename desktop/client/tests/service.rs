@@ -24,8 +24,9 @@ fn options(mode: &str) -> Options {
 
 fn alive(options: &Options) -> bool {
     let pid = std::fs::read_to_string(options.data_dir.join("pid")).unwrap();
-    Command::new("/bin/kill")
-        .args(["-0", &pid])
+    // Signal 0 only asks, on every system.
+    Command::new("node")
+        .args(["-e", "process.kill(+process.argv[1], 0)", &pid])
         .stderr(Stdio::null())
         .status()
         .unwrap()
@@ -314,7 +315,8 @@ fn drop_kills_a_child_that_ignores_stdin() {
 #[test]
 fn old_or_missing_node() {
     let mut old = options("ok");
-    old.node = Some("/usr/bin/true".into());
+    // This test program itself: it runs, and prints no version.
+    old.node = Some(std::env::current_exe().unwrap());
     let error = Service::start(old.clone()).unwrap_err();
     assert!(
         matches!(&error, Error::Node(m) if m.contains("26 or newer")),

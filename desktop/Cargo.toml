@@ -37,10 +37,13 @@ gpui_platform.workspace = true
 
 [patch.crates-io]
 # Copies from h0x/app (see ../THIRD_PARTY.md). The macOS one lets an idle
-# window stop waking every vsync; it needs the other two.
+# window stop waking every vsync. They are one set: the patched gpui-pre has
+# calls that only these copies implement, for Linux (wgpu) and Windows too.
 gpui-pre = { path = "vendor/gpui-pre" }
 gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
 gpui-pre-macos = { path = "vendor/gpui-pre-macos" }
+gpui-pre-wgpu = { path = "vendor/gpui-pre-wgpu" }
+gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
 
 [profile.dev]
 debug = false

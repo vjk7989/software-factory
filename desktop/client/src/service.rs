@@ -32,6 +32,17 @@ const PASSED_ON: [&str; 10] = [
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
 ];
+/// Windows programs cannot open a connection or make random numbers without SystemRoot.
+#[cfg(windows)]
+const PASSED_ON_WINDOWS: [&str; 7] = [
+    "SystemRoot",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PATHEXT",
+];
 /// Ways of signing Claude Code in that we do not pass on. The service is told which are set, by name only.
 const CLAUDE_ENV: [&str; 8] = [
     "ANTHROPIC_API_KEY",
@@ -132,10 +143,7 @@ impl Service {
             .current_dir(&service_dir)
             .env_clear();
         for (name, value) in std::env::vars_os() {
-            let kept = name.to_str().is_some_and(|n| {
-                PASSED_ON.contains(&n) || (n.starts_with("XDG_") && n.ends_with("_HOME"))
-            });
-            if kept {
+            if name.to_str().is_some_and(passed_on) {
                 command.env(name, value);
             }
         }
@@ -275,6 +283,20 @@ fn without_secrets(line: &str, token: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(not(windows))]
+fn passed_on(name: &str) -> bool {
+    PASSED_ON.contains(&name) || (name.starts_with("XDG_") && name.ends_with("_HOME"))
+}
+
+/// Upper and lower case are the same in Windows names: its PATH is written `Path`.
+#[cfg(windows)]
+fn passed_on(name: &str) -> bool {
+    PASSED_ON
+        .iter()
+        .chain(&PASSED_ON_WINDOWS)
+        .any(|known| known.eq_ignore_ascii_case(name))
 }
 
 fn keep_lines(stderr: impl Read, lines: &Lines) {
